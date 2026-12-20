@@ -7,7 +7,7 @@ Crash points (all real, none simulated inside the app):
   C  worker killed after it CLAIMED a timer item, before it acted on it
   D  worker killed after the service call succeeded, before the result was recorded
   E  API killed in the middle of a request (blocked inside its transaction)
-  F  the database killed and restarted while the worker keeps running
+  F  the database killed and restarted while the worker and the API keep running
 """
 import json
 import os
@@ -285,17 +285,28 @@ def compose_db_running():
     return r.returncode == 0 and bool(r.stdout.strip())
 
 
-def test_f_database_killed_and_restarted_while_the_worker_keeps_running(procs):
+def test_f_database_killed_and_restarted_while_the_worker_and_the_api_keep_running(procs):
     if not compose_db_running():
         pytest.skip("needs the compose db container (docker compose up -d db)")
     register_definition(DELAYED)
+    port = free_port()
+    api = procs.start_api(port)
+    base = f"http://127.0.0.1:{port}"
     worker = procs.start_worker()
     iids = [str(engine_service.start_instance("delayed", {}).id) for _ in range(3)]
+    assert httpx.get(f"{base}/instances/{iids[0]}").status_code == 200  # a pooled connection now exists
     time.sleep(1)
 
     assert compose("kill", "db").returncode == 0  # SIGKILL to Postgres: a real crash, WAL recovery on restart
     time.sleep(5)  # longer than the 4s timers: they come due while there is no database
-    assert worker.poll() is None  # the worker survived the outage
+    assert worker.poll() is None and api.poll() is None  # neither process died
+    # While the database is gone the API stays up and answers honestly, quickly, without a traceback.
+    assert httpx.get(f"{base}/health", timeout=5).status_code == 200  # liveness does not need the database
+    t0 = time.monotonic()
+    down = httpx.get(f"{base}/instances/{iids[0]}", timeout=20)
+    assert down.status_code == 503 and down.json() == {"detail": "database unavailable, please retry"}
+    assert httpx.post(f"{base}/instances", json={"process": "delayed"}, timeout=20).status_code == 503
+    assert time.monotonic() - t0 < 15
     assert compose("up", "-d", "db").returncode == 0
 
     engine.dispose()  # drop the dead connections of this test process
@@ -309,6 +320,8 @@ def test_f_database_killed_and_restarted_while_the_worker_keeps_running(procs):
             assert time.monotonic() < end, "database did not come back"
             time.sleep(0.5)
 
+    wait_for(lambda: httpx.get(f"{base}/instances/{iids[0]}", timeout=20).status_code == 200, timeout=40)
+    assert api.poll() is None  # the same API process serves again, with no restart
     for iid in iids:
         wait_for(lambda: status(iid) == "approved", timeout=40)
     assert worker.poll() is None  # the same worker process finished the job

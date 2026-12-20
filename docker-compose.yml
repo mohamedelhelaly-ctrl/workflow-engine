@@ -18,6 +18,9 @@ services:
   api:
     build: .
     image: workflow-engine:local
+    # Restart after a real crash (non-zero exit), at most 5 times so a broken definition does not flap forever.
+    # A container stopped on purpose, or `docker compose kill`ed, is NOT restarted: the operator brings it back.
+    restart: on-failure:5
     env_file: .env.example
     environment:
       DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow
@@ -38,6 +41,7 @@ services:
   worker:
     image: workflow-engine:local
     command: ["python", "-m", "app.worker"]
+    restart: on-failure:5
     env_file: .env.example
     environment:
       DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow

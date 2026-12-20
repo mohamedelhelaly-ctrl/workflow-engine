@@ -253,22 +253,29 @@ Document in README (or serve FastAPI's `/openapi.json`).
 ## 12. Commands
 
 ```
-docker compose up --build        # everything
-docker compose exec api alembic upgrade head
-docker compose exec api pytest   # or: pytest (local, with DB up)
+docker compose up --build                  # everything: db, api, worker, credit-stub (migrations + definitions load on start)
 docker compose kill worker && docker compose up -d worker   # crash simulation
+FAIL_FIRST_N=2 docker compose up --build   # credit stub fails its first 2 calls (retries)
+ESCALATION_SECONDS=5 docker compose up --build   # every human-task timeout becomes 5 s
+
+# tests (local venv; they need Postgres on localhost:5433 and use their own database `workflow_test`)
+python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt
+docker compose up -d db && pytest          # or: pytest tests/unit | tests/integration | tests/crash
+
+# tests inside the Python 3.12 image
+docker compose run --rm -e TEST_DATABASE_URL=postgresql+psycopg://workflow:workflow@db:5432/workflow_test api \
+  sh -c "pip install -q -r requirements-dev.txt && pytest"
 ```
-(Update this section as the repo takes shape.)
 
 ## 13. Definition of done (final checklist)
 
-- [ ] Clean clone -> `docker compose up` works with no manual steps
-- [ ] Loan process runs end to end from JSON (both amount branches, rejection at each human step)
-- [ ] Second process uses at least one feature differently
-- [ ] Tests exist and pass: parallel join, timer, crash recovery
-- [ ] Crash at any point -> restart -> instance continues correctly
-- [ ] Old-version instances still run while v2 is deployed
-- [ ] History complete: what, when, why
-- [ ] README: how to run, API, every assumption/decision
-- [ ] FAILURES.md (1-2 pages, honest) and AI_USAGE.md
+- [x] Clean clone -> `docker compose up` works with no manual steps
+- [x] Loan process runs end to end from JSON (both amount branches, rejection at each human step)
+- [x] Second process uses at least one feature differently
+- [x] Tests exist and pass: parallel join, timer, crash recovery
+- [x] Crash at any point -> restart -> instance continues correctly
+- [x] Old-version instances still run while v2 is deployed
+- [x] History complete: what, when, why
+- [x] README: how to run, API, every assumption/decision
+- [x] FAILURES.md (1-2 pages, honest) and AI_USAGE.md
 - [ ] Commit history is meaningful and never rewritten
