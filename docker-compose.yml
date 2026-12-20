@@ -17,14 +17,33 @@ services:
 
   api:
     build: .
+    image: workflow-engine:local
     env_file: .env.example
     environment:
       DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow
+      ESCALATION_SECONDS: ${ESCALATION_SECONDS:-}  # e.g. ESCALATION_SECONDS=5 docker compose up
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Same image as the api, different command. Waits for the api so migrations have run.
+  worker:
+    image: workflow-engine:local
+    command: ["python", "-m", "app.worker"]
+    env_file: .env.example
+    environment:
+      DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow
+      ESCALATION_SECONDS: ${ESCALATION_SECONDS:-}  # e.g. ESCALATION_SECONDS=5 docker compose up
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:
