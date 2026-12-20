@@ -33,3 +33,11 @@ class HandlerResult:
 class Handler:
     def run(self, ctx: Context) -> HandlerResult:
         raise NotImplementedError
+
+    def on_work_item(self, ctx: Context, item) -> HandlerResult | None:
+        """Called by the worker when a work item of this node is due.
+
+        Return None when nothing about the node changes (e.g. a guard decided to ignore
+        the timer); otherwise a HandlerResult the engine applies like any other.
+        """
+        raise NotImplementedError
