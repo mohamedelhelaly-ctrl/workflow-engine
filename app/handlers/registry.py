@@ -1,11 +1,13 @@
 from app.handlers.base import Handler
 from app.handlers.end import EndHandler
+from app.handlers.human_task import HumanTaskHandler
 from app.handlers.start import StartHandler
 
-# One entry per node type. Later steps add human_task, timer, join, ...
+# One entry per node type. Later steps add timer, join, ...
 HANDLERS: dict[str, Handler] = {
     "start": StartHandler(),
     "end": EndHandler(),
+    "human_task": HumanTaskHandler(),
 }
 
 
