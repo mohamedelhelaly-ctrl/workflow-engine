@@ -26,6 +26,16 @@ def get(session: Session, task_id: int) -> HumanTask | None:
     return session.scalars(stmt).first()
 
 
+def get_open_for_node(session: Session, instance_id: uuid.UUID, node_id: str) -> HumanTask | None:
+    """The open task of a node, if any (a node has at most one open task at a time)."""
+    stmt = (
+        select(HumanTask)
+        .where(HumanTask.instance_id == instance_id, HumanTask.node_id == node_id, HumanTask.status == "open")
+        .execution_options(populate_existing=True)
+    )
+    return session.scalars(stmt).first()
+
+
 def list_tasks(session: Session, status: str, role: str | None = None) -> list[HumanTask]:
     stmt = select(HumanTask).where(HumanTask.status == status)
     if role is not None:
