@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.schemas.task import CompleteTaskRequest, TaskOut
 from app.services import engine_service
+from app.services.conditions import ConditionError
 
 router = APIRouter()
 
@@ -21,3 +22,5 @@ def complete_task(task_id: int, body: CompleteTaskRequest):
         raise HTTPException(status_code=404, detail=str(e))
     except engine_service.TaskNotOpen as e:
         raise HTTPException(status_code=409, detail=str(e))
+    except ConditionError as e:  # a gateway condition failed: nothing changed, retry with the missing variables
+        raise HTTPException(status_code=422, detail=str(e))
