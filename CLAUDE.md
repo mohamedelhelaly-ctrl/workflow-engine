@@ -28,7 +28,7 @@ automated tests (parallel join, timer, crash recovery), `README.md`, `FAILURES.m
 ## 2. Working agreement (how Claude Code works in this repo)
 
 1. Work on ONE step of `docs/PLAN.md` at a time. Do not start the next step until the current "Done when" checks pass.
-2. After each step: run the tests, then wait for me to review and commit, provide me with commit title.
+2. After each step: run the tests, then wait for me to review and commit, provide me with commit title. Never commit yourself
 3. Never rewrite git history. Commits are read by reviewers.
 4. After each step, give a short explanation: what changed, which transaction boundaries exist, and what happens if the process crashes at each point. I must be able to explain every line live.
 5. If a decision here seems wrong or the brief is silent, STOP and ask. Do not silently deviate. Record every new assumption in `README.md` under "Assumptions and decisions".
