@@ -34,7 +34,8 @@ automated tests (parallel join, timer, crash recovery), `README.md`, `FAILURES.m
 5. If a decision here seems wrong or the brief is silent, STOP and ask. Do not silently deviate. Record every new assumption in `README.md` under "Assumptions and decisions".
 6. Add to `docs/FAILURES.md` as you go (it is not an end-of-project task), and add one line per AI-assisted area to `AI_USAGE.md`.
 7. No speculative abstractions. If a feature is not in the plan, do not build it.
-
+8. config.py must read from .env file
+8. All work must be in a python .venv
 ## 3. Stack
 
 - Python 3.12, FastAPI, Pydantic v2
