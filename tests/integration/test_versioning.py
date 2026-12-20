@@ -129,12 +129,12 @@ def test_deployed_versions_are_immutable(world):
     assert v1 == "amount > 1000000"
 
 
-def test_both_shipped_versions_load_at_startup(monkeypatch):
+def test_all_shipped_definitions_load_at_startup(monkeypatch):
     from app.main import app
     with TestClient(app):
         pass
     assert rows("SELECT name, version FROM process_definitions ORDER BY name, version") == [
-        ("loan_request", 1), ("loan_request", 2)]
+        ("expense_refund", 1), ("loan_request", 1), ("loan_request", 2)]
     with TestClient(app):  # restart: nothing duplicated, nothing changed
         pass
-    assert q("SELECT count(*) FROM process_definitions") == 2
+    assert q("SELECT count(*) FROM process_definitions") == 3

@@ -1,0 +1,39 @@
+{
+  "name": "expense_refund",
+  "version": 1,
+  "start": "start",
+  "nodes": {
+    "start": { "type": "start", "next": "size_gateway" },
+
+    "size_gateway": {
+      "type": "exclusive_gateway",
+      "branches": [
+        { "when": "amount <= 50 and receipt_attached", "next": "risk_check" }
+      ],
+      "default": "line_manager_review"
+    },
+
+    "line_manager_review": {
+      "type": "human_task",
+      "role": "line_manager",
+      "timeout": "48h",
+      "on_timeout": { "escalate_to": "finance_director" },
+      "on_reject": "rejected",
+      "next": "risk_check"
+    },
+
+    "risk_check": {
+      "type": "service_call",
+      "url": "http://credit-stub:8001/score",
+      "method": "POST",
+      "retry": { "max_attempts": 5, "backoff": "exponential", "initial": "1s" },
+      "on_failure": "rejected",
+      "next": "cooling_off"
+    },
+
+    "cooling_off": { "type": "timer", "duration": "10m", "next": "approved" },
+
+    "approved": { "type": "end", "outcome": "approved" },
+    "rejected": { "type": "end", "outcome": "rejected" }
+  }
+}
