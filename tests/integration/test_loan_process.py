@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from app import config
 from app.handlers.service_call import ServiceCallHandler
-from tests.integration.helpers import WorkerThread, q, wait_for
+from tests.integration.helpers import (
+    CREDIT_OK, DOCS_APPROVED_TO_GATEWAY, MANAGER_APPROVED, START, WorkerThread, q, wait_for)
 
 COMPOSE_CREDIT_URL = "http://credit-stub:8001/score"
 
@@ -79,20 +80,6 @@ def complete(loan, role, decision="approve", actor="alice", comment=None, **extr
 
 def credit_done(loan, iid):
     wait_for(lambda: get(loan, iid)["node_states"].get("credit_check") == "done")
-
-
-START = [("instance_started", None, "engine"), ("node_done", "start", "engine"),
-         ("task_opened", "manager_approval", "engine"), ("timer_scheduled", "manager_approval", "engine")]
-MANAGER_APPROVED = [
-    ("task_completed", "manager_approval", "alice"), ("work_item_cancelled", "manager_approval", "engine"),
-    ("node_done", "manager_approval", "engine"), ("node_done", "split", "engine"),
-    ("service_call_scheduled", "credit_check", "engine"), ("task_opened", "document_review", "engine")]
-CREDIT_OK = [("service_succeeded", "credit_check", "engine"), ("node_done", "credit_check", "engine"),
-             ("join_waiting", "join", "engine")]
-DOCS_APPROVED_TO_GATEWAY = [
-    ("task_completed", "document_review", "bob"), ("node_done", "document_review", "engine"),
-    ("join_ready", "join", "engine"), ("node_done", "join", "engine"),
-    ("gateway_chose", "amount_gateway", "engine"), ("node_done", "amount_gateway", "engine")]
 
 
 # ---- approved paths ---------------------------------------------------------
