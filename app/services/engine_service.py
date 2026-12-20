@@ -205,13 +205,49 @@ def claim_next(worker_id: str, lease_seconds: int | None = None) -> int | None:
         return work_items_crud.claim_due(session, worker_id, lease)
 
 
+def _prepare_call(item_id: int, worker_id: str):
+    """Phase 2a: a short READ-ONLY transaction that gathers what an external call needs.
+
+    No instance lock is taken and the transaction is closed before the call starts, so
+    no row lock is ever held during slow HTTP (golden rule 6). Returns (handler, request),
+    or None when there is nothing to call: not a `run` item, not ours any more, or the
+    instance already finished (phase 3 then discards the item).
+    """
+    with database.transaction() as session:
+        item = work_items_crud.get(session, item_id)
+        if item is None or item.kind != "run" or item.state != "claimed" or item.claimed_by != worker_id:
+            return None
+        inst = instances_crud.get(session, item.instance_id)
+        if inst.status != "running":
+            return None
+        node = _load_definition(session, inst).nodes[item.node_id]
+        handler = get_handler(node.type)
+        return handler, handler.build_request(node, item.node_id, inst.id, dict(inst.variables), item.attempt)
+
+
 def run_work_item(item_id: int, worker_id: str) -> None:
-    """Worker, phase 2: act on a claimed item. ONE transaction, instance locked first.
+    """Worker, after claim_next. Timers: one transaction. External calls: three phases.
+
+      2a  _prepare_call   short read transaction (no lock)
+      2b  handler.call    the HTTP request, NO transaction open
+      3   _finish_work_item  lock instance, record the result, commit
+    """
+    outcome = None
+    prepared = _prepare_call(item_id, worker_id)
+    if prepared is not None:
+        handler, request = prepared
+        outcome = handler.call(request)
+    _finish_work_item(item_id, worker_id, outcome)
+
+
+def _finish_work_item(item_id: int, worker_id: str, outcome) -> None:
+    """Phase 3 (or the whole of a timer): ONE transaction, instance locked first.
 
     Everything below commits together or not at all: the item -> done, node state,
     history, new tasks/items. A crash before the commit leaves the item `claimed`; its
-    lease expires and it runs again from scratch. The checks under the lock make the
-    second run safe: if the first actually committed, the item is `done` and we skip.
+    lease expires and it runs again from scratch (for a service call: the same attempt,
+    the same idempotency key). The checks under the lock make a repeat safe: if an
+    earlier run really committed, the item is `done` and we skip.
     """
     with database.transaction() as session:
         item = work_items_crud.get(session, item_id)
@@ -223,18 +259,19 @@ def run_work_item(item_id: int, worker_id: str) -> None:
             return  # already done, or our lease expired and another worker took it
         if inst.status != "running":  # golden rule 7: late result is discarded and recorded
             item.state = "cancelled"
-            history_crud.add_event(
-                session, inst.id, "work_item_discarded", node_id=item.node_id,
-                details={"work_item_id": item.id, "kind": item.kind, "reason": f"instance is {inst.status}"},
-            )
+            details = {"work_item_id": item.id, "kind": item.kind, "attempt": item.attempt,
+                       "reason": f"instance is {inst.status}"}
+            if outcome is not None:
+                details["discarded_result"] = {"ok": outcome.ok, "error": outcome.error, "data": outcome.data}
+            history_crud.add_event(session, inst.id, "work_item_discarded", node_id=item.node_id, details=details)
             return
         definition = _load_definition(session, inst)
         node = definition.nodes[item.node_id]
         ctx = Context(session=session, instance=inst, node_id=item.node_id, node=node)
-        result = get_handler(node.type).on_work_item(ctx, item)
+        result = get_handler(node.type).on_work_item(ctx, item, outcome)
         item.state = "done"
         if result is not None:
-            activate(session, inst, definition, _apply_result(session, inst, item.node_id, result))
+            activate(session, inst, definition, _apply_result(session, inst, item.node_id, result), reason=result.reason)
 
 
 def list_tasks(status: str, role: str | None) -> list[HumanTask]:

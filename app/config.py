@@ -15,8 +15,12 @@ _esc = os.environ.get("ESCALATION_SECONDS")
 ESCALATION_SECONDS: int | None = int(_esc) if _esc else None
 POLL_INTERVAL_MS: int = _int("POLL_INTERVAL_MS", 500)
 LEASE_SECONDS: int = _int("LEASE_SECONDS", 30)
-CREDIT_URL: str = os.environ.get("CREDIT_URL", "http://credit-stub:8001/score")
-RETRY_INITIAL_SECONDS: int = _int("RETRY_INITIAL_SECONDS", 2)
+# If set, overrides EVERY service_call retry.initial (seconds). Used by tests.
+_retry = os.environ.get("RETRY_INITIAL_SECONDS")
+RETRY_INITIAL_SECONDS: int | None = int(_retry) if _retry else None
+# Per-call HTTP timeout. Keep it well below LEASE_SECONDS, or a slow call outlives its lease
+# and another worker may repeat it (safe because of the idempotency key, but wasteful).
+SERVICE_TIMEOUT_SECONDS: int = _int("SERVICE_TIMEOUT_SECONDS", 10)
 # Always the repo's definitions/ folder, whatever directory the app is started from.
 # A relative DEFINITIONS_DIR is resolved against the project root; an absolute one is kept.
 _ROOT = Path(__file__).resolve().parents[1]

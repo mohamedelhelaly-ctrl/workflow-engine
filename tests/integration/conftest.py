@@ -32,3 +32,29 @@ def _clean(_schema):
             "TRUNCATE history, human_tasks, work_items, instances, process_definitions RESTART IDENTITY CASCADE"
         ))
     yield
+
+
+@pytest.fixture
+def stub():
+    """The real credit-stub app served on a free local port. Yields (state, url)."""
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from credit_stub.main import app as stub_app
+    from credit_stub.main import state
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(stub_app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.02)
+    state.reset()
+    yield state, f"http://127.0.0.1:{port}/score"
+    server.should_exit = True
+    thread.join(timeout=5)

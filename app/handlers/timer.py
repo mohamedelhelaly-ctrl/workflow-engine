@@ -20,7 +20,7 @@ class TimerHandler(Handler):
         )
         return HandlerResult(state="waiting")
 
-    def on_work_item(self, ctx: Context, item) -> HandlerResult | None:
+    def on_work_item(self, ctx: Context, item, outcome=None) -> HandlerResult | None:
         if ctx.instance.node_states.get(ctx.node_id) != "waiting":  # guard: node no longer waiting
             history_crud.add_event(
                 ctx.session, ctx.instance.id, "timer_fired", node_id=ctx.node_id,

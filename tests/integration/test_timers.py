@@ -1,5 +1,4 @@
 """Timers, escalation and the worker. Real short durations, no mocked clocks."""
-import threading
 import time
 
 import pytest
@@ -10,7 +9,7 @@ from app import config
 from app.database import engine
 from app.services import engine_service
 from app.services.definition_loader import register_definition
-from app.worker import run_loop
+from tests.integration.helpers import WorkerThread, q, wait_for
 
 ESC = 3  # ESCALATION_SECONDS for these tests
 
@@ -50,27 +49,8 @@ def client():
 
 @pytest.fixture
 def worker():
-    stop = threading.Event()
-    t = threading.Thread(target=run_loop, args=(stop, "test-worker", 0.1), daemon=True)
-    t.start()
-    yield
-    stop.set()
-    t.join(timeout=5)
-
-
-def wait_for(fn, timeout=15.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        value = fn()
-        if value:
-            return value
-        time.sleep(0.1)
-    raise AssertionError("condition not reached in time")
-
-
-def q(sql, **p):
-    with engine.connect() as c:
-        return c.execute(text(sql), p).scalar()
+    with WorkerThread(poll=0.1):
+        yield
 
 
 def start(client, process):

@@ -4,15 +4,17 @@ from app.handlers.exclusive_gateway import ExclusiveGatewayHandler
 from app.handlers.human_task import HumanTaskHandler
 from app.handlers.join import JoinHandler
 from app.handlers.parallel_split import ParallelSplitHandler
+from app.handlers.service_call import ServiceCallHandler
 from app.handlers.start import StartHandler
 from app.handlers.timer import TimerHandler
 
-# One entry per node type. Step 8 adds service_call.
+# One entry per node type. All node types of the definition format are registered.
 HANDLERS: dict[str, Handler] = {
     "start": StartHandler(),
     "end": EndHandler(),
     "human_task": HumanTaskHandler(),
     "timer": TimerHandler(),
+    "service_call": ServiceCallHandler(),
     "parallel_split": ParallelSplitHandler(),
     "join": JoinHandler(),
     "exclusive_gateway": ExclusiveGatewayHandler(),

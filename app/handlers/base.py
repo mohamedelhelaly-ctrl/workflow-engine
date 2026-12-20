@@ -28,16 +28,18 @@ class HandlerResult:
     next: list[str] = field(default_factory=list)  # node ids to activate next
     state: str = "done"  # node state to record for this node
     finish: Finish | None = None
+    reason: str | None = None  # passed to the next end node (e.g. why a service call failed)
 
 
 class Handler:
     def run(self, ctx: Context) -> HandlerResult:
         raise NotImplementedError
 
-    def on_work_item(self, ctx: Context, item) -> HandlerResult | None:
+    def on_work_item(self, ctx: Context, item, outcome=None) -> HandlerResult | None:
         """Called by the worker when a work item of this node is due.
 
         Return None when nothing about the node changes (e.g. a guard decided to ignore
         the timer); otherwise a HandlerResult the engine applies like any other.
+        `outcome` is the result of the external call, for handlers that make one.
         """
         raise NotImplementedError

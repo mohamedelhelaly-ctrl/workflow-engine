@@ -29,7 +29,7 @@ class HumanTaskHandler(Handler):
             )
         return HandlerResult(state="waiting")
 
-    def on_work_item(self, ctx: Context, item) -> HandlerResult | None:
+    def on_work_item(self, ctx: Context, item, outcome=None) -> HandlerResult | None:
         """The escalation timer fired. Guard first (golden rule 7): only escalate a task
         that is still open and has not been escalated before."""
         session, inst, node_id = ctx.session, ctx.instance, ctx.node_id

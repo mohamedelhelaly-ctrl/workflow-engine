@@ -22,6 +22,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow
       ESCALATION_SECONDS: ${ESCALATION_SECONDS:-}  # e.g. ESCALATION_SECONDS=5 docker compose up
+      RETRY_INITIAL_SECONDS: ${RETRY_INITIAL_SECONDS:-}
     depends_on:
       db:
         condition: service_healthy
@@ -41,9 +42,22 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://workflow:workflow@db:5432/workflow
       ESCALATION_SECONDS: ${ESCALATION_SECONDS:-}  # e.g. ESCALATION_SECONDS=5 docker compose up
+      RETRY_INITIAL_SECONDS: ${RETRY_INITIAL_SECONDS:-}
     depends_on:
       api:
         condition: service_healthy
+
+  # Flaky demo service for the loan process. Same image; no database, so it skips the
+  # migration entrypoint. FAIL_FIRST_N=2 docker compose up  -> first two calls fail.
+  credit-stub:
+    image: workflow-engine:local
+    entrypoint: ["uvicorn", "credit_stub.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      FAIL_FIRST_N: ${FAIL_FIRST_N:-0}
+      FAIL_RATE: ${FAIL_RATE:-0}
+      DELAY_SECONDS: ${DELAY_SECONDS:-1}
+    ports:
+      - "8001:8001"
 
 volumes:
   pgdata:
