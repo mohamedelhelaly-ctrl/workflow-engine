@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from app.crud import definitions as crud
-from app.database import SessionLocal
+from app.database import transaction
 from app.schemas.definition import DefinitionError, validate_definition
 
 
@@ -30,7 +30,7 @@ def _store(session, raw: dict) -> bool:
 
 def register_definition(raw: dict) -> bool:
     """One definition, one transaction (used by POST /definitions). True if created."""
-    with SessionLocal() as session, session.begin():
+    with transaction() as session:
         return _store(session, raw)
 
 
@@ -56,7 +56,7 @@ def load_definitions(directory: str | Path) -> list[tuple[str, int, bool]]:
         raws.append((path, raw))
 
     results = []
-    with SessionLocal() as session, session.begin():
+    with transaction() as session:
         for path, raw in raws:
             try:
                 created = _store(session, raw)
