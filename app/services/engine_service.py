@@ -1,7 +1,7 @@
 """The engine. Services own the transaction (CLAUDE.md section 4)."""
 import uuid
 
-from app import database
+from app import config, database
 from app.crud import definitions as definitions_crud
 from app.crud import history as history_crud
 from app.crud import human_tasks as tasks_crud
@@ -71,6 +71,17 @@ def _mark_done(session, inst: Instance, node_id: str) -> None:
     history_crud.add_event(session, inst.id, "node_done", node_id=node_id)
 
 
+def _apply_result(session, inst: Instance, node_id: str, result) -> list[str]:
+    """Record what a handler decided for its node; return the node ids to activate next."""
+    if result.state == "done":
+        _mark_done(session, inst, node_id)
+    else:
+        _set_node_state(inst, node_id, result.state)
+    if result.finish is not None:
+        finish_instance(session, inst, result.finish)
+    return result.next
+
+
 def activate(
     session, inst: Instance, definition: Definition, node_ids: list[str], reason: str | None = None
 ) -> None:
@@ -88,13 +99,7 @@ def activate(
         result = get_handler(node.type).run(
             Context(session=session, instance=inst, node_id=node_id, node=node, reason=reason)
         )
-        if result.state == "done":
-            _mark_done(session, inst, node_id)
-        else:
-            _set_node_state(inst, node_id, result.state)
-        if result.finish is not None:
-            finish_instance(session, inst, result.finish)
-        queue.extend(result.next)
+        queue.extend(_apply_result(session, inst, node_id, result))
 
 
 def _load_definition(session, inst: Instance) -> Definition:
@@ -167,6 +172,13 @@ def complete_task(
             details={"task_id": task.id, "role": task.role, "decision": decision,
                      "comment": comment, "variables": variables},
         )
+        for item_id, node_id, kind, attempt in work_items_crud.cancel_pending_for_node(
+            session, inst.id, task.node_id
+        ):
+            history_crud.add_event(
+                session, inst.id, "work_item_cancelled", node_id=node_id,
+                details={"work_item_id": item_id, "kind": kind, "attempt": attempt, "because": "task completed"},
+            )
         _mark_done(session, inst, task.node_id)
         if decision == "reject":
             # Rejection goes to the node's on_reject end node; the actor's comment is the reason.
@@ -174,6 +186,50 @@ def complete_task(
         else:
             activate(session, inst, definition, [node.next])
         return task
+
+
+def claim_next(worker_id: str, lease_seconds: int | None = None) -> int | None:
+    """Worker, phase 1: claim one due work item in its own short transaction and commit.
+
+    No instance lock is taken here (so no deadlock with the API door). If the worker
+    dies right after this commit, the lease (claimed_until) expires and another claim
+    picks the item up again.
+    """
+    lease = config.LEASE_SECONDS if lease_seconds is None else lease_seconds
+    with database.transaction() as session:
+        return work_items_crud.claim_due(session, worker_id, lease)
+
+
+def run_work_item(item_id: int, worker_id: str) -> None:
+    """Worker, phase 2: act on a claimed item. ONE transaction, instance locked first.
+
+    Everything below commits together or not at all: the item -> done, node state,
+    history, new tasks/items. A crash before the commit leaves the item `claimed`; its
+    lease expires and it runs again from scratch. The checks under the lock make the
+    second run safe: if the first actually committed, the item is `done` and we skip.
+    """
+    with database.transaction() as session:
+        item = work_items_crud.get(session, item_id)
+        if item is None:
+            return
+        inst = instances_crud.get_for_update(session, item.instance_id)  # golden rule 1
+        item = work_items_crud.get(session, item_id)  # fresh read under the lock
+        if item.state != "claimed" or item.claimed_by != worker_id:
+            return  # already done, or our lease expired and another worker took it
+        if inst.status != "running":  # golden rule 7: late result is discarded and recorded
+            item.state = "cancelled"
+            history_crud.add_event(
+                session, inst.id, "work_item_discarded", node_id=item.node_id,
+                details={"work_item_id": item.id, "kind": item.kind, "reason": f"instance is {inst.status}"},
+            )
+            return
+        definition = _load_definition(session, inst)
+        node = definition.nodes[item.node_id]
+        ctx = Context(session=session, instance=inst, node_id=item.node_id, node=node)
+        result = get_handler(node.type).on_work_item(ctx, item)
+        item.state = "done"
+        if result is not None:
+            activate(session, inst, definition, _apply_result(session, inst, item.node_id, result))
 
 
 def list_tasks(status: str, role: str | None) -> list[HumanTask]:
