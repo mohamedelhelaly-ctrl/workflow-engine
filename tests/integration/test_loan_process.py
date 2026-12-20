@@ -1,4 +1,4 @@
-"""The shipped definitions/loan_request.json, run end to end through the HTTP API.
+"""The shipped definitions/loan_request.json (v1), run end to end through the HTTP API.
 
 Nothing is faked except where the credit service lives: the definition points at the
 compose host name, so the tests re-point it at a real credit-stub on a local port.
@@ -42,7 +42,8 @@ def loan(stub, monkeypatch):
 # ---- small helpers ----------------------------------------------------------
 
 def start(loan, **variables):
-    r = loan.post("/instances", json={"process": "loan_request", "variables": variables})
+    # These scenarios describe v1 (committee above 1,000,000). v2 is the default now, so pin v1.
+    r = loan.post("/instances", json={"process": "loan_request", "variables": variables, "version": 1})
     assert r.status_code == 201
     return r.json()["id"]
 

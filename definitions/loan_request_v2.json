@@ -1,0 +1,52 @@
+{
+  "name": "loan_request",
+  "version": 2,
+  "start": "start",
+  "nodes": {
+    "start": { "type": "start", "next": "manager_approval" },
+
+    "manager_approval": {
+      "type": "human_task",
+      "role": "manager",
+      "timeout": "24h",
+      "on_timeout": { "escalate_to": "senior_manager" },
+      "on_reject": "rejected",
+      "next": "split"
+    },
+
+    "split": { "type": "parallel_split", "next": ["credit_check", "document_review"] },
+
+    "credit_check": {
+      "type": "service_call",
+      "url": "http://credit-stub:8001/score",
+      "method": "POST",
+      "retry": { "max_attempts": 3, "backoff": "exponential", "initial": "2s" },
+      "on_failure": "rejected",
+      "next": "join"
+    },
+    "document_review": {
+      "type": "human_task",
+      "role": "reviewer",
+      "on_reject": "rejected",
+      "next": "join"
+    },
+
+    "join": { "type": "join", "wait_for": ["credit_check", "document_review"], "next": "amount_gateway" },
+
+    "amount_gateway": {
+      "type": "exclusive_gateway",
+      "branches": [ { "when": "amount > 500000", "next": "committee_approval" } ],
+      "default": "approved"
+    },
+
+    "committee_approval": {
+      "type": "human_task",
+      "role": "committee",
+      "on_reject": "rejected",
+      "next": "approved"
+    },
+
+    "approved": { "type": "end", "outcome": "approved" },
+    "rejected": { "type": "end", "outcome": "rejected" }
+  }
+}
