@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.schemas.instance import HistoryEventOut, InstanceOut, StartInstanceRequest
 from app.services import engine_service
+from app.services.conditions import ConditionError
 
 router = APIRouter()
 
@@ -14,6 +15,8 @@ def start_instance(body: StartInstanceRequest):
         return engine_service.start_instance(body.process, body.variables, body.version)
     except engine_service.UnknownProcess as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ConditionError as e:  # a gateway condition could not be evaluated: nothing was stored
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.get("/instances/{instance_id}", response_model=InstanceOut)
