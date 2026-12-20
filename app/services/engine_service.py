@@ -95,6 +95,11 @@ def activate(
         if inst.status != "running":  # e.g. an end node already finished the instance
             break
         node_id = queue.pop(0)
+        if inst.node_states.get(node_id) == "done":  # never run a finished node twice
+            history_crud.add_event(
+                session, inst.id, "node_skipped", node_id=node_id, details={"reason": "already done"}
+            )
+            continue
         node = definition.nodes[node_id]
         result = get_handler(node.type).run(
             Context(session=session, instance=inst, node_id=node_id, node=node, reason=reason)
