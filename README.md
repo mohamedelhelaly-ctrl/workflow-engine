@@ -17,3 +17,6 @@
 - `POST /definitions`: 201 new, 200 identical re-upload (idempotent), 409 same version with different content, 422 invalid. Stored `body` is the uploaded JSON as sent.
 - The loan process uses one shared `rejected` end node; the actual reason comes from the rejecting actor's comment. `loan_request` v1: manager (24h, escalates to senior_manager) -> split -> credit_check (3 attempts, 2s initial) + document_review -> join -> gateway (`amount > 1000000` -> committee) -> approved.
 - Tests run against a separate database `workflow_test` (created automatically; `TEST_DATABASE_URL` overrides), never the dev database.
+- Starting an instance runs inline in ONE transaction until the process finishes or reaches a wait point. If anything fails, nothing is stored (no half-started instance). Node types without a handler yet (everything except `start`/`end` at this step) make the start fail with a 500.
+- History timestamps (`at`) are the database transaction start time, so events written in one transaction share an instant. Order is defined by `history.id`.
+- Default `outcome_reason` when an `end` node is reached normally: `reached end node '<id>'`. Rejection paths will pass the actor's comment instead.
