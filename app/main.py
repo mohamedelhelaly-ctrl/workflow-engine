@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.config import DEFINITIONS_DIR
-from app.routers import definitions, instances
+from app.routers import definitions, instances, tasks
 from app.services.definition_loader import load_definitions
 
 
@@ -18,6 +18,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Mini Workflow Engine", lifespan=lifespan)
 app.include_router(definitions.router)
 app.include_router(instances.router)
+app.include_router(tasks.router)
 
 
 @app.get("/health")
