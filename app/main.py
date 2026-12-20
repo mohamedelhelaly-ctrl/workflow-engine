@@ -1,6 +1,22 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-app = FastAPI(title="Mini Workflow Engine")
+from app.config import DEFINITIONS_DIR
+from app.routers import definitions
+from app.services.definition_loader import load_definitions
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Any bad definition or version conflict raises here, so the app refuses to start.
+    for name, version, created in load_definitions(DEFINITIONS_DIR):
+        print(f"definition {name} v{version}: {'loaded' if created else 'already present'}", flush=True)
+    yield
+
+
+app = FastAPI(title="Mini Workflow Engine", lifespan=lifespan)
+app.include_router(definitions.router)
 
 
 @app.get("/health")

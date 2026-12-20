@@ -13,3 +13,7 @@
 - A human_task must give `timeout` and `on_timeout` together (a timeout with no action, or an action with no timeout, is a load error). `parallel_split` needs at least 2 targets.
 - Loops (any cycle in the graph) are rejected at load, since they are unsupported.
 - Conditions: comparisons, `and`/`or`/`not`, parentheses, numbers, quoted strings, `true`/`false`, variable names. A bool never equals a number; ordering needs two numbers or two strings; a missing variable is an error at evaluation time (not at load).
+- Definitions are loaded from `DEFINITIONS_DIR` (default `definitions/`) at API startup, all-or-nothing in one transaction. A broken file or a same-version/different-content file stops the API from starting. Definitions are baked into the image, so changing one needs a rebuild.
+- `POST /definitions`: 201 new, 200 identical re-upload (idempotent), 409 same version with different content, 422 invalid. Stored `body` is the uploaded JSON as sent.
+- The loan process uses one shared `rejected` end node; the actual reason comes from the rejecting actor's comment. `loan_request` v1: manager (24h, escalates to senior_manager) -> split -> credit_check (3 attempts, 2s initial) + document_review -> join -> gateway (`amount > 1000000` -> committee) -> approved.
+- Tests run against a separate database `workflow_test` (created automatically; `TEST_DATABASE_URL` overrides), never the dev database.
