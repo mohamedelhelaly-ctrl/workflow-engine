@@ -89,22 +89,31 @@ def test_get_unknown_instance_404_and_bad_uuid_422(client):
     assert client.get("/instances/not-a-uuid").status_code == 422
 
 
-def test_failure_mid_activation_rolls_everything_back():
-    # 'timer' has no handler yet, so activation blows up AFTER the instance row,
-    # the instance_started event and the start node were written in the transaction.
-    unsupported = {
-        "name": "needs_timer", "version": 1, "start": "s",
-        "nodes": {
-            "s": {"type": "start", "next": "t"},
-            "t": {"type": "timer", "duration": "1s", "next": "e"},
-            "e": {"type": "end", "outcome": "approved"},
-        },
-    }
-    register_definition(unsupported)
-    with pytest.raises(Exception, match="no handler registered for node type 'timer'"):
-        engine_service.start_instance("needs_timer", {})
+def test_failure_mid_activation_rolls_everything_back(monkeypatch):
+    # A handler that blows up AFTER the instance row, the instance_started event and the
+    # start node were written in the transaction: everything must roll back.
+    from app.handlers import registry
+    from app.handlers.base import Handler
+
+    class Exploding(Handler):
+        def run(self, ctx):
+            raise RuntimeError("boom")
+
+    monkeypatch.setitem(registry.HANDLERS, "end", Exploding())
+    register_definition(TINY)
+    with pytest.raises(RuntimeError, match="boom"):
+        engine_service.start_instance("tiny", {})
     assert scalar("SELECT count(*) FROM instances") == 0
     assert scalar("SELECT count(*) FROM history") == 0
+
+
+def test_node_type_without_handler_is_a_clear_error(monkeypatch):
+    from app.handlers import registry
+    monkeypatch.delitem(registry.HANDLERS, "end")
+    register_definition(TINY)
+    with pytest.raises(registry.UnsupportedNodeType, match="no handler registered for node type 'end'"):
+        engine_service.start_instance("tiny", {})
+    assert scalar("SELECT count(*) FROM instances") == 0
 
 
 def test_get_for_update_takes_the_row_lock():
